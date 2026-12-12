@@ -51,6 +51,12 @@ defmodule MessageSignatures.Key do
        when curve in [@ed25519_oid, :ed25519] and is_binary(public) and byte_size(public) == 32,
        do: {:ok, {:ed25519, public}}
 
+  defp classify({:"ML-DSAPrivateKey", :mldsa44, <<seed::binary-size(32)>>, <<>>}, :ml_dsa_44),
+    do: {:ok, {:ml_dsa_44, seed}}
+
+  defp classify({:"ML-DSAPublicKey", :mldsa44, <<public::binary-size(1312)>>}, :ml_dsa_44),
+    do: {:ok, {:ml_dsa_44, public}}
+
   defp classify(
          {:ECPrivateKey, _version, _private, {:namedCurve, curve}, _public, _attributes} = key,
          alg

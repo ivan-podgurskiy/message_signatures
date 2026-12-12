@@ -473,8 +473,8 @@ defmodule MessageSignatures do
       :ok ->
         :ok
 
-      {:error, :signature_mismatch} ->
-        {:error, %Error{reason: :signature_mismatch, label: entry.label, algorithm: algorithm}}
+      {:error, reason} ->
+        {:error, %Error{reason: reason, label: entry.label, algorithm: algorithm}}
     end
   end
 
@@ -646,7 +646,7 @@ defmodule MessageSignatures do
   defp do_sign(alg, material, base) do
     case Algorithms.sign(alg, material, base) do
       {:ok, signature} -> {:ok, signature}
-      {:error, :invalid_key} -> {:error, %Error{reason: :invalid_key, algorithm: alg}}
+      {:error, reason} -> {:error, %Error{reason: reason, algorithm: alg}}
     end
   end
 

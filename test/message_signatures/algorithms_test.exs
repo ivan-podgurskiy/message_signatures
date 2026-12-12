@@ -30,6 +30,7 @@ defmodule MessageSignatures.AlgorithmsTest do
     registry = [
       hmac_sha256: "hmac-sha256",
       ed25519: "ed25519",
+      ml_dsa_44: "ml-dsa-44",
       ecdsa_p256_sha256: "ecdsa-p256-sha256",
       ecdsa_p384_sha384: "ecdsa-p384-sha384",
       rsa_pss_sha512: "rsa-pss-sha512",
@@ -248,15 +249,10 @@ defmodule MessageSignatures.AlgorithmsTest do
   end
 
   defp ed25519_private_pem(private_key) do
-    private_key_info = {
+    pem(
       :PrivateKeyInfo,
-      :v1,
-      {:PrivateKeyInfo_privateKeyAlgorithm, @ed25519_oid, :asn1_NOVALUE},
-      <<4, 32, private_key::binary>>,
-      :asn1_NOVALUE
-    }
-
-    pem(:PrivateKeyInfo, private_key_info)
+      {:ECPrivateKey, 1, private_key, {:namedCurve, @ed25519_oid}, :asn1_NOVALUE, :asn1_NOVALUE}
+    )
   end
 
   defp ed25519_public_pem(public_key),

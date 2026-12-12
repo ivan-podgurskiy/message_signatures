@@ -131,11 +131,24 @@ the defaults are a conservative baseline, not a replacement for one.
 | `clock_skew` | `30` seconds | A larger value accepts more future-dated signatures and widens the effective validity window. |
 | `require_created` | `true` | Without `created`, freshness checks lose their normal issuance-time anchor and replay defenses become weaker. |
 
-The registered algorithms are `hmac-sha256`, `ed25519`,
+The registered algorithms are `hmac-sha256`, `ed25519`, `ml-dsa-44`,
 `ecdsa-p256-sha256`, `ecdsa-p384-sha384`, `rsa-pss-sha512`, and
 `rsa-v1_5-sha256`. A key resolver owns key lookup and returns
 `{:ok, {algorithm, material}}`; it is the authority for verification key
 selection.
+
+### ML-DSA-44
+
+[`ml-dsa-44`](https://c2sp.org/httpsig-pq@v1.0.1) requires Erlang/OTP 28.1 or
+later built and linked with OpenSSL 3.5 or later. Check availability with
+`:mldsa44 in :crypto.supports(:public_keys)`. Signing and verification return
+an error with reason `:algorithm_unavailable` on unsupported runtimes.
+
+Use `key: {:ml_dsa_44, seed}` with a fresh 32-byte private seed for signing.
+The key resolver returns `{:ok, {:ml_dsa_44, public_key}}` with the corresponding
+1,312-byte public key. `MessageSignatures.Key.from_pem/2` accepts seed-only
+PKCS#8 private keys and SubjectPublicKeyInfo public keys. The 2,420-byte
+signature occupies 3,228 Base64 characters in the `Signature` field.
 
 ## Interoperability Debugging
 
