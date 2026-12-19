@@ -28,7 +28,7 @@ defmodule MessageSignatures.ECDSA do
   @spec raw_to_der(binary(), pos_integer()) ::
           {:ok, binary()} | {:error, :invalid_signature_encoding}
   def raw_to_der(raw, size) when byte_size(raw) == size * 2 do
-    <<r::unsigned-big-integer-size(size)-unit(8), s::unsigned-big-integer-size(size)-unit(8)>> =
+    <<r::unsigned-big-integer-size(^size)-unit(8), s::unsigned-big-integer-size(^size)-unit(8)>> =
       raw
 
     {:ok, :public_key.der_encode(:"ECDSA-Sig-Value", {:"ECDSA-Sig-Value", r, s})}

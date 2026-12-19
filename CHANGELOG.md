@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add `ml-dsa-44` signing and verification with seed-only PKCS#8 and SPKI
+  key loading on OTP 28.1+ with OpenSSL 3.5+.
+
 ## v0.1.0 (2026-07-22)
 
 ### Added

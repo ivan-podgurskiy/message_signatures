@@ -9,6 +9,7 @@ defmodule MessageSignatures.Algorithms do
   @registry %{
     hmac_sha256: %{iana: "hmac-sha256"},
     ed25519: %{iana: "ed25519"},
+    ml_dsa_44: %{iana: "ml-dsa-44"},
     ecdsa_p256_sha256: %{
       iana: "ecdsa-p256-sha256",
       hash: :sha256,
@@ -40,13 +41,21 @@ defmodule MessageSignatures.Algorithms do
   @spec to_iana(atom()) :: String.t()
   def to_iana(alg), do: Map.fetch!(@registry, alg).iana
 
-  @spec sign(atom(), term(), iodata()) :: {:ok, binary()} | {:error, :invalid_key}
+  @spec sign(atom(), term(), iodata()) ::
+          {:ok, binary()} | {:error, :invalid_key | :algorithm_unavailable}
   def sign(:hmac_sha256, secret, base) when is_binary(secret),
     do: safe_sign(fn -> :crypto.mac(:hmac, :sha256, secret, base) end)
 
   def sign(:ed25519, private_key, base)
       when is_binary(private_key) and byte_size(private_key) == 32,
       do: safe_sign(fn -> :crypto.sign(:eddsa, :none, base, [private_key, :ed25519]) end)
+
+  # C2SP httpsig-pq uses pure ML-DSA with an empty context and a 32-byte seed.
+  def sign(:ml_dsa_44, <<seed::binary-size(32)>>, base) do
+    with :ok <- require_mldsa44() do
+      safe_sign(fn -> :crypto.sign(:mldsa44, :none, base, {:seed, seed}) end)
+    end
+  end
 
   def sign(alg, private_key, base) when alg in [:ecdsa_p256_sha256, :ecdsa_p384_sha384] do
     %{hash: hash, size: size, curves: curves} = Map.fetch!(@registry, alg)
@@ -81,7 +90,8 @@ defmodule MessageSignatures.Algorithms do
 
   def sign(_alg, _key_material, _base), do: {:error, :invalid_key}
 
-  @spec verify(atom(), term(), iodata(), binary()) :: :ok | {:error, :signature_mismatch}
+  @spec verify(atom(), term(), iodata(), binary()) ::
+          :ok | {:error, :signature_mismatch | :algorithm_unavailable}
   def verify(:hmac_sha256, secret, base, signature)
       when is_binary(secret) and is_binary(signature) do
     check(fn ->
@@ -94,6 +104,17 @@ defmodule MessageSignatures.Algorithms do
       when is_binary(public_key) and byte_size(public_key) == 32 and is_binary(signature) and
              byte_size(signature) == 64,
       do: check(fn -> :crypto.verify(:eddsa, :none, base, signature, [public_key, :ed25519]) end)
+
+  def verify(
+        :ml_dsa_44,
+        <<public_key::binary-size(1312)>>,
+        base,
+        <<signature::binary-size(2420)>>
+      ) do
+    with :ok <- require_mldsa44() do
+      check(fn -> :crypto.verify(:mldsa44, :none, base, signature, public_key) end)
+    end
+  end
 
   def verify(alg, public_key, base, signature)
       when alg in [:ecdsa_p256_sha256, :ecdsa_p384_sha384] and is_binary(signature) do
@@ -126,6 +147,10 @@ defmodule MessageSignatures.Algorithms do
   end
 
   def verify(_alg, _key_material, _base, _signature), do: {:error, :signature_mismatch}
+
+  defp require_mldsa44 do
+    if :mldsa44 in :crypto.supports(:public_keys), do: :ok, else: {:error, :algorithm_unavailable}
+  end
 
   defp ecdsa_private_key?(
          {:ECPrivateKey, _version, private, {:namedCurve, curve}, _public, _attrs},
