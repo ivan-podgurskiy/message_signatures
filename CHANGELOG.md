@@ -1,9 +1,22 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 (2026-12-19)
 
-- Add `ml-dsa-44` signing and verification with seed-only PKCS#8 and SPKI
-  key loading on OTP 28.1+ with OpenSSL 3.5+.
+### Added
+
+- Sign and verify HTTP messages with `ml-dsa-44` on Erlang/OTP 28.1+ with
+  OpenSSL 3.5+. Load seed-only PKCS#8 private keys and SPKI public keys
+  with `MessageSignatures.Key.from_pem/2`.
+- Signing and verification return `:algorithm_unavailable` for ML-DSA-44
+  on unsupported runtimes. Existing algorithms retain their runtime support.
+
+### Compatibility
+
+- The default `algorithms: :all` policy now includes ML-DSA-44. Explicit
+  algorithm lists are unchanged.
+- Fix ECDSA signature decoding syntax for Elixir 1.20.
+
+Thanks to [@MSch](https://github.com/MSch) for [PR #1](https://github.com/ivan-podgurskiy/message_signatures/pull/1).
 
 ## v0.1.0 (2026-07-22)
 

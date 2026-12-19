@@ -26,7 +26,7 @@ Add `message_signatures` to the dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:message_signatures, "~> 0.1"}
+    {:message_signatures, "~> 0.2"}
   ]
 end
 ```
@@ -138,6 +138,11 @@ The registered algorithms are `hmac-sha256`, `ed25519`, `ml-dsa-44`,
 selection.
 
 ### ML-DSA-44
+
+Version 0.2.0 adds ML-DSA-44 to the default `algorithms: :all` policy.
+Verification uses it only when your key resolver returns an `:ml_dsa_44` key.
+Explicit algorithm lists stay unchanged. To accept only ML-DSA-44, pass
+`policy: [algorithms: [:ml_dsa_44]]` to `MessageSignatures.verify/2`.
 
 [`ml-dsa-44`](https://c2sp.org/httpsig-pq@v1.0.1) requires Erlang/OTP 28.1 or
 later built and linked with OpenSSL 3.5 or later. Check availability with
