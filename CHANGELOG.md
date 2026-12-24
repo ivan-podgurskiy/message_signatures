@@ -1,5 +1,42 @@
 # Changelog
 
+## v0.2.1 (2026-12-24)
+
+### Fixed
+
+- Request URLs that strict RFC 3986 parsing rejects, such as `?ids[]=1`,
+  `?q=a|b`, and `?q={x}`, can now be signed and verified.
+  `MessageSignatures.Message.from_request/1` raised `:invalid_message` for
+  them, so `MessageSignatures.Plug` raised on every such request and the
+  Req step raised before sending.
+- `@target-uri` now follows RFC 9110: an empty path is `/` and the fragment
+  is left out. A request signed for `https://example.com` produced a
+  signature its recipient, which sees `https://example.com/`, could not
+  verify.
+- `verify/2` validates only the selected signature (RFC 9421 Section 3.2).
+  Another signature on the message that uses `tr`, an unknown component or
+  parameter, or a label present in only one of the two fields no longer
+  fails verification of the selected one. `parse_signatures/1` still
+  validates every signature.
+- `MessageSignatures.Plug` answers a request without a host with 400
+  instead of raising.
+- `sign/2` and `signature_base/3` return `:malformed_signature_input` for
+  an unknown key in `:params`. They dropped it silently, so a misspelt
+  `expires` produced a signature without an expiry.
+
+### Added
+
+- `MessageSignatures.Message.from_request/1` accepts a `URI` struct as
+  `:url`.
+
+### Compatibility
+
+- A signature over `@target-uri` for a URL with an empty path or with a
+  fragment has a different signature base than in 0.2.0. Signatures over
+  other URLs are unchanged.
+- With a selected label missing from `Signature`, `verify/2` returns
+  `:malformed_signature` for that label; other labels no longer matter.
+
 ## v0.2.0 (2026-12-19)
 
 ### Added
