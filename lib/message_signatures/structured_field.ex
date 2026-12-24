@@ -1,12 +1,11 @@
 defmodule MessageSignatures.StructuredField do
   @moduledoc false
-  # RFC 8941 Structured Fields parsing and serialization: all bare item types,
+  # RFC 9651 Structured Fields parsing and serialization: all bare item types,
   # parameters, inner lists, lists, dictionaries. Seeded from
   # HTTPDigest.StructuredField (the scoped subset shipped in http_digest)
   # and widened: RFC 9421 needs inner lists with parameters
   # (Signature-Input), byte sequences (Signature), and generic
   # re-serialization for the `sf` component parameter.
-  # RFC 9651 additions (Dates, Display Strings) are intentionally absent.
 
   @max_int 999_999_999_999_999
 
@@ -17,12 +16,14 @@ defmodule MessageSignatures.StructuredField do
           | {:token, String.t()}
           | {:binary, binary()}
           | {:boolean, boolean()}
+          | {:date, integer()}
+          | {:display_string, String.t()}
   @type params :: [{String.t(), bare_item()}]
   @type item :: {:item, bare_item(), params()}
   @type inner_list :: {:inner_list, [item()], params()}
   @type member :: item() | inner_list()
 
-  ## Serialization (RFC 8941 §4.1)
+  ## Serialization (RFC 9651 §4.1)
 
   @spec serialize_dictionary([{String.t(), member()}]) :: {:ok, String.t()} | {:error, atom()}
   def serialize_dictionary([]), do: {:error, :empty}
@@ -114,7 +115,25 @@ defmodule MessageSignatures.StructuredField do
 
   def serialize_bare_item({:boolean, true}), do: {:ok, "?1"}
   def serialize_bare_item({:boolean, false}), do: {:ok, "?0"}
+
+  def serialize_bare_item({:date, seconds}) do
+    with {:ok, integer} <- serialize_bare_item({:integer, seconds}), do: {:ok, "@" <> integer}
+  end
+
+  def serialize_bare_item({:display_string, text}) when is_binary(text) do
+    if String.valid?(text) do
+      {:ok, "%\"" <> for(<<byte <- text>>, into: "", do: display_byte(byte)) <> "\""}
+    else
+      {:error, :invalid_display_string}
+    end
+  end
+
   def serialize_bare_item(_), do: {:error, :unsupported_value}
+
+  defp display_byte(byte) when byte in [?%, ?"] or byte < 0x20 or byte > 0x7E,
+    do: "%" <> Base.encode16(<<byte>>, case: :lower)
+
+  defp display_byte(byte), do: <<byte>>
 
   defp round_half_even(value) do
     whole = trunc(value)
@@ -170,7 +189,7 @@ defmodule MessageSignatures.StructuredField do
 
   defp validate_key_rest(_), do: {:error, :invalid_key}
 
-  ## Parsing (RFC 8941 §4.2)
+  ## Parsing (RFC 9651 §4.2)
 
   @spec parse_dictionary(binary()) :: {:ok, [{String.t(), member()}]} | {:error, :malformed}
   def parse_dictionary(input) when is_binary(input) do
@@ -327,6 +346,15 @@ defmodule MessageSignatures.StructuredField do
 
   defp parse_bare_item(<<?:, rest::binary>>), do: parse_byte_seq(rest, <<>>)
   defp parse_bare_item(<<??, rest::binary>>), do: parse_boolean(rest)
+
+  defp parse_bare_item(<<?@, rest::binary>>) do
+    case parse_number(rest) do
+      {:ok, {:integer, seconds}, rest} -> {:ok, {:date, seconds}, rest}
+      _decimal_or_error -> :error
+    end
+  end
+
+  defp parse_bare_item(<<?%, ?", rest::binary>>), do: parse_display_string(rest, <<>>)
   defp parse_bare_item(_), do: :error
 
   defp parse_number(input) do
@@ -370,6 +398,19 @@ defmodule MessageSignatures.StructuredField do
        do: parse_string(rest, <<acc::binary, c>>)
 
   defp parse_string(_, _), do: :error
+
+  defp parse_display_string(<<?", rest::binary>>, acc) do
+    if String.valid?(acc), do: {:ok, {:display_string, acc}, rest}, else: :error
+  end
+
+  defp parse_display_string(<<?%, high, low, rest::binary>>, acc)
+       when (high in ?0..?9 or high in ?a..?f) and (low in ?0..?9 or low in ?a..?f),
+       do: parse_display_string(rest, acc <> Base.decode16!(<<high, low>>, case: :lower))
+
+  defp parse_display_string(<<c, rest::binary>>, acc) when c in 0x20..0x7E and c != ?%,
+    do: parse_display_string(rest, <<acc::binary, c>>)
+
+  defp parse_display_string(_, _), do: :error
 
   defp parse_token(<<c, rest::binary>>, acc)
        when c in ?A..?Z or c in ?a..?z or c in ?0..?9 or c in @tchar_extra,

@@ -144,6 +144,56 @@ defmodule MessageSignatures.Regression030Test do
     end
   end
 
+  describe "RFC 9651 Structured Fields" do
+    setup do
+      headers = [
+        {"deprecation", "@1688169599"},
+        {"x-dict", ~s|a=@1659578233,   b=%"f%c3%bc"|},
+        {"unencoded-digest", "sha-256=:AAAA:,  sha-512=:BBBB:"}
+      ]
+
+      %{
+        message: Message.from_request(method: :get, url: "https://example.com/", headers: headers)
+      }
+    end
+
+    test "sf and key serialize Date and Display String values", %{message: message} do
+      components = ["deprecation;sf", "x-dict;sf", ~s|"x-dict";key="b"|, "unencoded-digest;sf"]
+
+      assert {:ok, base} =
+               MessageSignatures.signature_base(message, components,
+                 created: 1,
+                 sf_types: %{"x-dict" => :dictionary}
+               )
+
+      assert base =~ ~s("deprecation";sf: @1688169599\n)
+      assert base =~ ~s("x-dict";sf: a=@1659578233, b=%"f%c3%bc"\n)
+      assert base =~ ~s("x-dict";key="b": %"f%c3%bc"\n)
+      assert base =~ ~s("unencoded-digest";sf: sha-256=:AAAA:, sha-512=:BBBB:\n)
+    end
+
+    test "a Date signature parameter survives verification", %{message: message} do
+      input = ~s|("@method" "@target-uri");created=1;iat=@1659578233|
+
+      base =
+        ~s("@method": GET\n"@target-uri": https://example.com/\n"@signature-params": ) <> input
+
+      {:hmac_sha256, secret} = @key
+      signature = Base.encode64(:crypto.mac(:hmac, :sha256, secret, base))
+
+      signed = %{
+        message
+        | headers: [{"signature-input", "sig1=" <> input}, {"signature", "sig1=:#{signature}:"}]
+      }
+
+      assert {:ok, %VerifyResult{}} =
+               MessageSignatures.verify(signed,
+                 key_resolver: resolver(),
+                 policy: [max_age: :infinity]
+               )
+    end
+  end
+
   describe "sign/2 :params" do
     test "rejects unknown keys instead of dropping them" do
       message = Message.from_request(method: :get, url: "https://example.com/")

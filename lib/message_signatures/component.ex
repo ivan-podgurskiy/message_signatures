@@ -18,6 +18,8 @@ defmodule MessageSignatures.Component do
           | {:token, String.t()}
           | {:binary, binary()}
           | {:boolean, boolean()}
+          | {:date, integer()}
+          | {:display_string, String.t()}
   @type params :: [{String.t(), bare_item()}]
   @type item :: {:item, bare_item(), params()}
   @type t :: %__MODULE__{name: String.t(), params: params()}

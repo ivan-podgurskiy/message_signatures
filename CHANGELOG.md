@@ -26,6 +26,14 @@
 
 ### Added
 
+- RFC 9651 Structured Fields, which obsoletes RFC 8941: Date (`@1659578233`)
+  and Display String (`%"f%c3%bc"`) values are parsed and serialized. The
+  `sf` and `key` component parameters work on fields that carry them, and a
+  `Signature-Input` parameter of either type no longer fails verification.
+- The `sf` parameter knows the 33 permanent fields that have a Structured
+  Type in the IANA HTTP Field Name Registry as of 2026-12-17, up from 12.
+  Among the additions are `unencoded-digest`, `cdn-cache-control`, and
+  `deprecation`. `:sf_types` still overrides and extends the table.
 - `MessageSignatures.Message.from_request/1` accepts a `URI` struct as
   `:url`.
 

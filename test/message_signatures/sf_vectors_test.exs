@@ -10,6 +10,8 @@ defmodule MessageSignatures.SFVectorsTest do
   defp to_bare(b) when is_boolean(b), do: {:boolean, b}
   defp to_bare(s) when is_binary(s), do: {:string, s}
   defp to_bare(%{"__type" => "token", "value" => token}), do: {:token, token}
+  defp to_bare(%{"__type" => "date", "value" => seconds}), do: {:date, seconds}
+  defp to_bare(%{"__type" => "displaystring", "value" => text}), do: {:display_string, text}
 
   defp to_bare(%{"__type" => "binary", "value" => base32}),
     do: {:binary, decode_base32!(base32)}
