@@ -26,7 +26,7 @@ Add `message_signatures` to the dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:message_signatures, "~> 0.2"}
+    {:message_signatures, "~> 0.3"}
   ]
 end
 ```

@@ -1,4 +1,4 @@
-defmodule MessageSignatures.Regression021Test do
+defmodule MessageSignatures.Regression030Test do
   use ExUnit.Case, async: true
 
   import Plug.Test
