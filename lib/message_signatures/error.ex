@@ -9,9 +9,10 @@ defmodule MessageSignatures.Error do
     * `:invalid_message` — constructor input is not a usable HTTP message
       (relative URL, missing method/status, bad header shape)
     * `:malformed_signature_input` — `Signature-Input` is not a valid SF
-      dictionary of inner lists, or a parameter has the wrong type
-    * `:malformed_signature` — `Signature` is not a valid SF dictionary of
-      byte sequences, or its labels do not match `Signature-Input`
+      dictionary of inner lists, a parameter has the wrong type, or
+      `sign/2` was given an unknown `:params` key
+    * `:malformed_signature` — `Signature` is not a valid SF dictionary, or
+      the selected label has no byte-sequence member in it
     * `:malformed_component` — component identifier is not a valid sf-string
       item, uses an unknown/ill-typed parameter, or combines exclusive
       parameters (`bs` with `sf`/`key`, `sf` with `key`)
@@ -35,7 +36,7 @@ defmodule MessageSignatures.Error do
       signature matches the requested tag
     * `:multiple_signatures` — more than one candidate and no `label:`/`tag:`
       selector given
-    * `:label_not_found` — requested label absent from either header
+    * `:label_not_found` — requested label absent from `Signature-Input`
 
   Crypto:
 
@@ -46,7 +47,8 @@ defmodule MessageSignatures.Error do
     * `:unknown_key` — the key resolver returned an error
     * `:unknown_algorithm` — an `alg` parameter names an algorithm outside
       the registry
-    * `:algorithm_unavailable` — the runtime lacks support for ML-DSA-44
+    * `:algorithm_unavailable` — the runtime lacks support for the ML-DSA
+      algorithm
 
   Policy:
 

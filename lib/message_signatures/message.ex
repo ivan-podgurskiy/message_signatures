@@ -27,6 +27,10 @@ defmodule MessageSignatures.Message do
           request: t() | nil
         }
 
+  @doc """
+  Builds a request message from `:method`, `:url` (an absolute URL string or
+  `URI` struct), and optional `:headers` and `:trailers`.
+  """
   @spec from_request(keyword()) :: t()
   def from_request(opts) do
     validate_options!(opts)
@@ -84,16 +88,15 @@ defmodule MessageSignatures.Message do
 
   defp normalize_method!(_), do: invalid!("method is required and must be an atom or string")
 
-  defp parse_absolute_uri!(url) when is_binary(url) do
-    case URI.new(url) do
-      {:ok, %URI{scheme: scheme, host: host} = uri}
-      when is_binary(scheme) and scheme != "" and is_binary(host) and host != "" ->
-        uri
+  # URI.parse/1, not URI.new/1: servers and clients carry request targets such
+  # as `?ids[]=1` or `?q=a|b` that strict RFC 3986 parsing rejects. Bytes that
+  # cannot appear in a signature base are rejected when a component is resolved.
+  defp parse_absolute_uri!(url) when is_binary(url),
+    do: url |> URI.parse() |> parse_absolute_uri!()
 
-      _ ->
-        invalid!("url must be an absolute URL")
-    end
-  end
+  defp parse_absolute_uri!(%URI{scheme: scheme, host: host} = uri)
+       when is_binary(scheme) and scheme != "" and is_binary(host) and host != "",
+       do: uri
 
   defp parse_absolute_uri!(_), do: invalid!("url must be an absolute URL")
 

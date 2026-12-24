@@ -31,6 +31,8 @@ defmodule MessageSignatures.AlgorithmsTest do
       hmac_sha256: "hmac-sha256",
       ed25519: "ed25519",
       ml_dsa_44: "ml-dsa-44",
+      ml_dsa_65: "ml-dsa-65",
+      ml_dsa_87: "ml-dsa-87",
       ecdsa_p256_sha256: "ecdsa-p256-sha256",
       ecdsa_p384_sha384: "ecdsa-p384-sha384",
       rsa_pss_sha512: "rsa-pss-sha512",

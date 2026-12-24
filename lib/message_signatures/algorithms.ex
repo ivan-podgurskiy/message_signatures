@@ -9,7 +9,9 @@ defmodule MessageSignatures.Algorithms do
   @registry %{
     hmac_sha256: %{iana: "hmac-sha256"},
     ed25519: %{iana: "ed25519"},
-    ml_dsa_44: %{iana: "ml-dsa-44"},
+    ml_dsa_44: %{iana: "ml-dsa-44", crypto: :mldsa44, public_size: 1312, signature_size: 2420},
+    ml_dsa_65: %{iana: "ml-dsa-65", crypto: :mldsa65, public_size: 1952, signature_size: 3309},
+    ml_dsa_87: %{iana: "ml-dsa-87", crypto: :mldsa87, public_size: 2592, signature_size: 4627},
     ecdsa_p256_sha256: %{
       iana: "ecdsa-p256-sha256",
       hash: :sha256,
@@ -27,6 +29,7 @@ defmodule MessageSignatures.Algorithms do
   }
 
   @from_iana Map.new(@registry, fn {atom, %{iana: iana}} -> {iana, atom} end)
+  @ml_dsa [:ml_dsa_44, :ml_dsa_65, :ml_dsa_87]
   @pss_opts [rsa_padding: :rsa_pkcs1_pss_padding, rsa_pss_saltlen: 64, rsa_mgf1_md: :sha512]
 
   @spec list() :: [atom()]
@@ -41,6 +44,11 @@ defmodule MessageSignatures.Algorithms do
   @spec to_iana(atom()) :: String.t()
   def to_iana(alg), do: Map.fetch!(@registry, alg).iana
 
+  @doc "The `:crypto` name and public key size of an ML-DSA algorithm, or nil."
+  @spec ml_dsa(atom()) :: %{crypto: atom(), public_size: pos_integer()} | nil
+  def ml_dsa(alg) when alg in @ml_dsa, do: Map.fetch!(@registry, alg)
+  def ml_dsa(_alg), do: nil
+
   @spec sign(atom(), term(), iodata()) ::
           {:ok, binary()} | {:error, :invalid_key | :algorithm_unavailable}
   def sign(:hmac_sha256, secret, base) when is_binary(secret),
@@ -51,9 +59,11 @@ defmodule MessageSignatures.Algorithms do
       do: safe_sign(fn -> :crypto.sign(:eddsa, :none, base, [private_key, :ed25519]) end)
 
   # C2SP httpsig-pq uses pure ML-DSA with an empty context and a 32-byte seed.
-  def sign(:ml_dsa_44, <<seed::binary-size(32)>>, base) do
-    with :ok <- require_mldsa44() do
-      safe_sign(fn -> :crypto.sign(:mldsa44, :none, base, {:seed, seed}) end)
+  def sign(alg, <<seed::binary-size(32)>>, base) when alg in @ml_dsa do
+    %{crypto: crypto} = Map.fetch!(@registry, alg)
+
+    with :ok <- require_ml_dsa(crypto) do
+      safe_sign(fn -> :crypto.sign(crypto, :none, base, {:seed, seed}) end)
     end
   end
 
@@ -105,14 +115,17 @@ defmodule MessageSignatures.Algorithms do
              byte_size(signature) == 64,
       do: check(fn -> :crypto.verify(:eddsa, :none, base, signature, [public_key, :ed25519]) end)
 
-  def verify(
-        :ml_dsa_44,
-        <<public_key::binary-size(1312)>>,
-        base,
-        <<signature::binary-size(2420)>>
-      ) do
-    with :ok <- require_mldsa44() do
-      check(fn -> :crypto.verify(:mldsa44, :none, base, signature, public_key) end)
+  def verify(alg, public_key, base, signature)
+      when alg in @ml_dsa and is_binary(public_key) and is_binary(signature) do
+    %{crypto: crypto, public_size: public_size, signature_size: signature_size} =
+      Map.fetch!(@registry, alg)
+
+    if byte_size(public_key) == public_size and byte_size(signature) == signature_size do
+      with :ok <- require_ml_dsa(crypto) do
+        check(fn -> :crypto.verify(crypto, :none, base, signature, public_key) end)
+      end
+    else
+      {:error, :signature_mismatch}
     end
   end
 
@@ -148,8 +161,8 @@ defmodule MessageSignatures.Algorithms do
 
   def verify(_alg, _key_material, _base, _signature), do: {:error, :signature_mismatch}
 
-  defp require_mldsa44 do
-    if :mldsa44 in :crypto.supports(:public_keys), do: :ok, else: {:error, :algorithm_unavailable}
+  defp require_ml_dsa(crypto) do
+    if crypto in :crypto.supports(:public_keys), do: :ok, else: {:error, :algorithm_unavailable}
   end
 
   defp ecdsa_private_key?(

@@ -43,7 +43,7 @@ if Code.ensure_loaded?(Req) do
       message =
         MessageSignatures.Message.from_request(
           method: wire_method(request.method),
-          url: URI.to_string(request.url),
+          url: request.url,
           headers: flatten_headers(request.headers)
         )
 

@@ -66,8 +66,10 @@ if Code.ensure_loaded?(Plug) do
         |> Keyword.take([:key_resolver, :label, :tag, :policy, :nonce_checker, :sf_types])
         |> Enum.reject(fn {_key, value} -> is_nil(value) end)
 
-      case MessageSignatures.verify(message_from_conn(conn), verify_opts) do
-        {:ok, result} -> assign(conn, :message_signature, result)
+      with {:ok, message} <- message_from_conn(conn),
+           {:ok, result} <- MessageSignatures.verify(message, verify_opts) do
+        assign(conn, :message_signature, result)
+      else
         {:error, error} -> fail(conn, opts, error)
       end
     end
@@ -78,18 +80,20 @@ if Code.ensure_loaded?(Plug) do
     defp validate_on_failure!(_),
       do: raise(ArgumentError, ":on_failure must be an arity-2 function")
 
+    # The URI struct is passed as is: serializing it and parsing it again
+    # could split the path or query differently than the server did.
     defp message_from_conn(conn) do
-      url =
-        %URI{
-          scheme: Atom.to_string(conn.scheme),
-          host: conn.host,
-          port: conn.port,
-          path: conn.request_path,
-          query: empty_query_to_nil(conn.query_string)
-        }
-        |> URI.to_string()
+      url = %URI{
+        scheme: Atom.to_string(conn.scheme),
+        host: conn.host,
+        port: conn.port,
+        path: conn.request_path,
+        query: empty_query_to_nil(conn.query_string)
+      }
 
-      Message.from_request(method: conn.method, url: url, headers: conn.req_headers)
+      {:ok, Message.from_request(method: conn.method, url: url, headers: conn.req_headers)}
+    rescue
+      error in Error -> {:error, error}
     end
 
     defp empty_query_to_nil(""), do: nil
