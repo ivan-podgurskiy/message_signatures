@@ -26,6 +26,12 @@
 
 ### Added
 
+- Sign and verify with `ml-dsa-65` and `ml-dsa-87`
+  ([C2SP httpsig-pq](https://c2sp.org/httpsig-pq@v1.0.1), registered in the
+  IANA HTTP Signature Algorithms registry) under the same runtime
+  requirement as `ml-dsa-44`: Erlang/OTP 28.1+ with OpenSSL 3.5+.
+  `MessageSignatures.Key.from_pem/2` loads their seed-only PKCS#8 and SPKI
+  keys.
 - RFC 9651 Structured Fields, which obsoletes RFC 8941: Date (`@1659578233`)
   and Display String (`%"f%c3%bc"`) values are parsed and serialized. The
   `sf` and `key` component parameters work on fields that carry them, and a
@@ -39,6 +45,8 @@
 
 ### Compatibility
 
+- The default `algorithms: :all` policy now includes ML-DSA-65 and
+  ML-DSA-87. Explicit algorithm lists are unchanged.
 - A signature over `@target-uri` for a URL with an empty path or with a
   fragment has a different signature base than in 0.2.0. Signatures over
   other URLs are unchanged.

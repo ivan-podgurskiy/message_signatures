@@ -47,9 +47,9 @@ jobs:
             ${{ runner.os }}-otp${{ matrix.otp }}-elixir${{ matrix.elixir }}-
 
       - run: mix deps.get
-      - name: Require ML-DSA-44 on OTP 28 and 29
+      - name: Require ML-DSA on OTP 28 and 29
         if: matrix.otp == '28' || matrix.otp == '29'
-        run: elixir -e 'true = :mldsa44 in :crypto.supports(:public_keys)'
+        run: elixir -e '[] = [:mldsa44, :mldsa65, :mldsa87] -- :crypto.supports(:public_keys)'
       - run: mix compile --warnings-as-errors
       - run: mix test
 

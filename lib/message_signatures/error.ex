@@ -47,7 +47,8 @@ defmodule MessageSignatures.Error do
     * `:unknown_key` — the key resolver returned an error
     * `:unknown_algorithm` — an `alg` parameter names an algorithm outside
       the registry
-    * `:algorithm_unavailable` — the runtime lacks support for ML-DSA-44
+    * `:algorithm_unavailable` — the runtime lacks support for the ML-DSA
+      algorithm
 
   Policy:
 

@@ -4,7 +4,7 @@ defmodule MessageSignatures.Key do
   by signing and verification operations.
   """
 
-  alias MessageSignatures.Error
+  alias MessageSignatures.{Algorithms, Error}
 
   @ed25519_oid {1, 3, 101, 112}
   @p256_oid {1, 2, 840, 10_045, 3, 1, 7}
@@ -51,11 +51,21 @@ defmodule MessageSignatures.Key do
        when curve in [@ed25519_oid, :ed25519] and is_binary(public) and byte_size(public) == 32,
        do: {:ok, {:ed25519, public}}
 
-  defp classify({:"ML-DSAPrivateKey", :mldsa44, <<seed::binary-size(32)>>, <<>>}, :ml_dsa_44),
-    do: {:ok, {:ml_dsa_44, seed}}
+  defp classify({:"ML-DSAPrivateKey", crypto, <<seed::binary-size(32)>>, <<>>}, alg)
+       when alg in [:ml_dsa_44, :ml_dsa_65, :ml_dsa_87] do
+    case Algorithms.ml_dsa(alg) do
+      %{crypto: ^crypto} -> {:ok, {alg, seed}}
+      _ -> invalid(alg, "key type does not match algorithm")
+    end
+  end
 
-  defp classify({:"ML-DSAPublicKey", :mldsa44, <<public::binary-size(1312)>>}, :ml_dsa_44),
-    do: {:ok, {:ml_dsa_44, public}}
+  defp classify({:"ML-DSAPublicKey", crypto, public}, alg)
+       when alg in [:ml_dsa_44, :ml_dsa_65, :ml_dsa_87] and is_binary(public) do
+    case Algorithms.ml_dsa(alg) do
+      %{crypto: ^crypto, public_size: size} when byte_size(public) == size -> {:ok, {alg, public}}
+      _ -> invalid(alg, "key type does not match algorithm")
+    end
+  end
 
   defp classify(
          {:ECPrivateKey, _version, _private, {:namedCurve, curve}, _public, _attributes} = key,
