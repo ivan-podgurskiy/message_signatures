@@ -206,7 +206,7 @@ defmodule MessageSignatures.Component do
     do: request_only(component, message, & &1.method)
 
   defp derived_value(%{name: "@target-uri"} = component, message),
-    do: request_only(component, message, &URI.to_string(&1.uri))
+    do: request_only(component, message, &target_uri(&1.uri))
 
   defp derived_value(%{name: "@scheme"} = component, message),
     do: request_only(component, message, &String.downcase(&1.uri.scheme))
@@ -245,6 +245,11 @@ defmodule MessageSignatures.Component do
   defp authority_host(host) do
     if String.contains?(host, ":"), do: "[#{host}]", else: host
   end
+
+  # RFC 9110 Section 7.1 excludes the fragment; Section 4.2.3 makes an empty
+  # path "/", which is also what the recipient sees on the wire.
+  defp target_uri(%URI{} = uri),
+    do: URI.to_string(%{uri | path: path_or_root(uri), fragment: nil})
 
   defp path_or_root(%URI{path: path}) when path in [nil, ""], do: "/"
   defp path_or_root(%URI{path: path}), do: path

@@ -338,7 +338,7 @@ defmodule MessageSignaturesTest do
     defp signature_entry(label, tag \\ nil) do
       params = if is_nil(tag), do: [created: 1], else: [created: 1, tag: tag]
       {:ok, signature_params} = SignatureParams.new(["@method"], params)
-      %{label: label, params: signature_params, signature: "signature"}
+      %{label: label, tag: tag, params: signature_params, signature: "signature"}
     end
 
     test "selects by label" do

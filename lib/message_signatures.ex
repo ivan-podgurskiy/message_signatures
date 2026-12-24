@@ -23,6 +23,7 @@ defmodule MessageSignatures do
   @verify_opts [:key_resolver, :label, :tag, :policy, :nonce_checker, :sf_types, :now]
   @policy_keys [:required_components, :algorithms, :max_age, :clock_skew, :require_created]
   @param_order [:created, :expires, :nonce, :alg, :keyid, :tag]
+  @param_keys [:expires_in | @param_order]
 
   @doc """
   Signs a message, returning `[{"signature-input", value}, {"signature", value}]`.
@@ -31,6 +32,10 @@ defmodule MessageSignatures do
   `:key_id`, `:label` (default `"sig1"`), `:components` (defaults:
   `["@method", "@target-uri"]` for requests, `["@status"]` for responses),
   `:params` (default `[created: :now]`), and `:sf_types`.
+
+  `:params` keys: `:created` (`:now`, an integer, or `false`), `:expires`,
+  `:expires_in` (seconds after `created`), `:nonce`, `:alg` (`true` or an
+  IANA string), `:keyid`, and `:tag`. Any other key is an error.
   """
   @spec sign(Message.t(), keyword()) :: {:ok, [{String.t(), String.t()}]} | {:error, Error.t()}
   def sign(%Message{} = message, opts) do
@@ -71,8 +76,9 @@ defmodule MessageSignatures do
     validate_callback_option!(:nonce_checker, opts[:nonce_checker], :check_nonce)
     verification_now = verify_now!(opts)
 
-    with {:ok, entries} <- parse_signatures(message),
-         {:ok, entry} <- select(entries, opts),
+    with {:ok, candidates} <- signature_candidates(message),
+         {:ok, candidate} <- select(candidates, opts),
+         {:ok, entry} <- build_entry(candidate),
          context = %{
            label: entry.label,
            tag: SignatureParams.tag(entry.params),
@@ -120,14 +126,46 @@ defmodule MessageSignatures do
           {:ok, [%{label: String.t(), params: SignatureParams.t(), signature: binary()}]}
           | {:error, Error.t()}
   def parse_signatures(%Message{} = message) do
+    with {:ok, si_members, sig_members} <- parse_signature_fields(message),
+         :ok <- same_labels(si_members, sig_members) do
+      build_entries(candidates(si_members, sig_members))
+    end
+  end
+
+  defp parse_signature_fields(message) do
     with {:ok, si_raw} <- fetch_header(message, "signature-input"),
          {:ok, sig_raw} <- fetch_header(message, "signature"),
          {:ok, si_members} <- parse_dict(si_raw, :malformed_signature_input),
-         {:ok, sig_members} <- parse_dict(sig_raw, :malformed_signature),
-         :ok <- same_labels(si_members, sig_members) do
-      build_entries(si_members, Map.new(sig_members))
+         {:ok, sig_members} <- parse_dict(sig_raw, :malformed_signature) do
+      {:ok, si_members, sig_members}
     end
   end
+
+  # RFC 9421 Section 3.2 validates only the chosen signature, so selection
+  # runs on the unvalidated dictionary members: another party's signature
+  # that this library cannot process must not fail the selected one.
+  defp signature_candidates(message) do
+    with {:ok, si_members, sig_members} <- parse_signature_fields(message) do
+      {:ok, candidates(si_members, sig_members)}
+    end
+  end
+
+  defp candidates(si_members, sig_members) do
+    signatures = Map.new(sig_members)
+
+    for {label, member} <- si_members do
+      %{label: label, member: member, signature: signatures[label], tag: member_tag(member)}
+    end
+  end
+
+  defp member_tag({:inner_list, _items, params}) do
+    case List.keyfind(params, "tag", 0) do
+      {"tag", {:string, tag}} -> tag
+      _ -> nil
+    end
+  end
+
+  defp member_tag(_member), do: nil
 
   @doc false
   def select(entries, opts) do
@@ -139,7 +177,7 @@ defmodule MessageSignatures do
         end
 
       tag = opts[:tag] ->
-        case Enum.filter(entries, &(SignatureParams.tag(&1.params) == tag)) do
+        case Enum.filter(entries, &(&1.tag == tag)) do
           [entry] -> {:ok, entry}
           [] -> {:error, %Error{reason: :missing_signature, detail: {:tag, tag}}}
           _many -> {:error, %Error{reason: :multiple_signatures, detail: {:tag, tag}}}
@@ -178,20 +216,27 @@ defmodule MessageSignatures do
     end
   end
 
-  defp build_entries(si_members, sig_by_label) do
-    si_members
-    |> Enum.reduce_while({:ok, []}, fn {label, member}, {:ok, acc} ->
-      with {:ok, sp} <- SignatureParams.from_member(member),
-           {:item, {:binary, signature}, []} <- Map.fetch!(sig_by_label, label) do
-        {:cont, {:ok, [%{label: label, params: sp, signature: signature} | acc]}}
-      else
-        {:error, %Error{} = e} -> {:halt, {:error, %{e | label: label}}}
-        _bad_sig_member -> {:halt, {:error, %Error{reason: :malformed_signature, label: label}}}
+  defp build_entries(candidates) do
+    candidates
+    |> Enum.reduce_while({:ok, []}, fn candidate, {:ok, acc} ->
+      case build_entry(candidate) do
+        {:ok, entry} -> {:cont, {:ok, [entry | acc]}}
+        {:error, _} = error -> {:halt, error}
       end
     end)
     |> case do
       {:ok, acc} -> {:ok, Enum.reverse(acc)}
       error -> error
+    end
+  end
+
+  defp build_entry(%{label: label, member: member, signature: signature_member}) do
+    with {:ok, sp} <- SignatureParams.from_member(member),
+         {:item, {:binary, signature}, []} <- signature_member do
+      {:ok, %{label: label, params: sp, signature: signature}}
+    else
+      {:error, %Error{} = e} -> {:error, %{e | label: label}}
+      _missing_or_bad_signature -> {:error, %Error{reason: :malformed_signature, label: label}}
     end
   end
 
@@ -563,13 +608,20 @@ defmodule MessageSignatures do
 
   defp expand_params(params, signing_alg, key_id) when is_list(params) do
     if Keyword.keyword?(params) do
-      do_expand_params(params, signing_alg, key_id)
+      expand_known_params(params, signing_alg, key_id)
     else
       malformed_params(:invalid_params)
     end
   end
 
   defp expand_params(_params, _signing_alg, _key_id), do: malformed_params(:invalid_params)
+
+  defp expand_known_params(params, signing_alg, key_id) do
+    case Enum.reject(Keyword.keys(params), &(&1 in @param_keys)) do
+      [] -> do_expand_params(params, signing_alg, key_id)
+      unknown -> malformed_params({:unknown_params, unknown})
+    end
+  end
 
   defp do_expand_params(params, signing_alg, key_id) do
     with {:ok, created} <- expand_created(params),
