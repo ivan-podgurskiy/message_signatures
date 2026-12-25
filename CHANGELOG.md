@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.1 (2026-12-25)
+
+### Documentation
+
+- The README shows Hex.pm and HexDocs badges next to CI and license.
+
 ## v0.3.0 (2026-12-24)
 
 ### Fixed
