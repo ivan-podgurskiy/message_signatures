@@ -1,6 +1,8 @@
 # MessageSignatures
 
 [![CI](https://github.com/ivan-podgurskiy/message_signatures/actions/workflows/ci.yml/badge.svg)](https://github.com/ivan-podgurskiy/message_signatures/actions/workflows/ci.yml)
+[![Hex.pm](https://img.shields.io/hexpm/v/message_signatures.svg)](https://hex.pm/packages/message_signatures)
+[![HexDocs](https://img.shields.io/badge/hex-docs-blue.svg)](https://hexdocs.pm/message_signatures)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 RFC 9421 HTTP Message Signatures for Elixir: create and verify signatures
